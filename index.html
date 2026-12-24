@@ -1,0 +1,231 @@
+
+<!DOCTYPE html>
+<html lang="bn">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101321">
+
+    <title>My Daily হিসাব</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div class="app">
+
+    <!-- HEADER -->
+    <header class="header">
+
+        <h1>My Daily হিসাব</h1>
+
+        <p>তোমার টাকা, তোমার হিসাব!</p>
+
+        <div class="app-credit">
+            <p>App Made By Abdullah Al Rehan</p>
+            <p>Rangpur, Bangladesh</p>
+        </div>
+
+    </header>
+
+
+    <main>
+
+        <!-- DASHBOARD -->
+        <section>
+
+            <h2>আজকের Dashboard</h2>
+
+            <div class="dashboard">
+
+                <div class="card">
+                    <h3>আজকের আয়</h3>
+                    <h2 id="income">৳ 0</h2>
+                </div>
+
+                <div class="card">
+                    <h3>আজকের খরচ</h3>
+                    <h2 id="expense">৳ 0</h2>
+                </div>
+
+                <div class="card">
+                    <h3>আজকের সঞ্চয়</h3>
+                    <h2 id="saving">৳ 0</h2>
+                </div>
+
+                <div class="card">
+                    <h3>অবশিষ্ট টাকা</h3>
+                    <h2 id="balance">৳ 0</h2>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- INCOME -->
+        <section class="section">
+
+            <h2>আজকের আয় যোগ করো</h2>
+
+            <input
+                type="number"
+                id="incomeInput"
+                placeholder="আজ কত টাকা পেয়েছো?"
+                min="0"
+            >
+
+            <button id="incomeBtn">
+                আয় সংরক্ষণ
+            </button>
+
+        </section>
+
+
+        <!-- EXPENSE -->
+        <section class="section">
+
+            <h2>নতুন খরচ যোগ করো</h2>
+
+            <input
+                type="text"
+                id="expenseName"
+                placeholder="কী কাজে খরচ করলে?"
+            >
+
+            <input
+                type="number"
+                id="expenseAmount"
+                placeholder="কত টাকা খরচ করলে?"
+                min="0"
+            >
+
+            <button id="expenseBtn">
+                খরচ যোগ করো
+            </button>
+
+        </section>
+
+
+        <!-- EXPENSE LIST -->
+        <section class="section">
+
+            <h2>আজকের খরচের তালিকা</h2>
+
+            <div id="expenseList">
+                এখনো কোনো খরচ যোগ করা হয়নি।
+            </div>
+
+        </section>
+
+
+        <!-- REPORT -->
+        <section class="section">
+
+            <h2>📊 Daily & Monthly Report</h2>
+
+            <h3>আজকের হিসাব</h3>
+
+            <div id="dailyReport">
+                আজকের রিপোর্ট এখানে দেখা যাবে।
+            </div>
+
+            <h3>মাসিক হিসাব</h3>
+
+            <div id="monthlyReport">
+                মাসিক রিপোর্ট এখানে দেখা যাবে।
+            </div>
+
+            <h3>Monthly Expense Chart</h3>
+
+            <canvas id="monthlyChart"></canvas>
+
+        </section>
+
+
+        <!-- HISTORY -->
+        <section class="section">
+
+            <h2>📅 Previous Days History</h2>
+
+            <label for="historyDate">
+                তারিখ নির্বাচন করো:
+            </label>
+
+            <input
+                type="date"
+                id="historyDate"
+            >
+
+            <button id="historyBtn">
+                হিসাব দেখো
+            </button>
+
+            <div id="historyResult">
+                আগের দিনের হিসাব এখানে দেখা যাবে।
+            </div>
+
+        </section>
+
+
+        <!-- BACKUP RESTORE -->
+        <section class="section">
+
+            <h2>💾 Backup & Restore</h2>
+
+            <p>
+                তোমার সব আয়, খরচ ও History Backup করে রাখো।
+            </p>
+
+            <button id="backupBtn">
+                Download Backup
+            </button>
+
+            <h3>Restore Previous Backup</h3>
+
+            <input
+                type="file"
+                id="restoreFile"
+                accept=".json,application/json"
+            >
+
+            <button id="restoreBtn">
+                Restore Data
+            </button>
+
+            <p id="backupMessage">
+                Backup ও Restore এখান থেকে করতে পারবে।
+            </p>
+
+        </section>
+
+    </main>
+
+
+    <!-- FOOTER -->
+    <footer class="footer">
+
+        <p>My Daily হিসাব © 2026</p>
+
+        <p>তোমার টাকা, তোমার নিয়ন্ত্রণে।</p>
+
+        <div class="app-credit">
+            <p>App Made By Abdullah Al Rehan</p>
+            <p>Rangpur, Bangladesh</p>
+        </div>
+
+    </footer>
+
+</div>
+
+
+<!-- CHART JS -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- MAIN JAVASCRIPT -->
+<script src="app.js"></script>
+
+</body>
+</html>
