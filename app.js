@@ -1,13 +1,27 @@
 
 // =====================================
-// MY DAILY HISAB - FULL & FINAL APP.JS
+// MY DAILY HISAB - COMPLETE APP.JS
+// SUPABASE LOGIN + CLOUD SYNC
 // =====================================
 
-let monthlyChart = null;
+const SUPABASE_URL = "https://pdvyuosipmnvccoqsnis.supabase.co";
+const SUPABASE_KEY = "sb_publishable_XXLXMY2XW4307o75jE_baQ_WEAzIzts";
+
+const supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+);
 
 const STORAGE_KEY = "my_daily_hisab_data";
 
-// Get today's date
+let database = {};
+let monthlyChart = null;
+let currentUser = null;
+
+// =====================================
+// DATE & MONEY
+// =====================================
+
 function getToday() {
     const date = new Date();
 
@@ -18,22 +32,10 @@ function getToday() {
     return `${year}-${month}-${day}`;
 }
 
-// Load saved database
-let database = {};
-
-try {
-    database = JSON.parse(
-        localStorage.getItem(STORAGE_KEY) || "{}"
-    );
-
-    if (!database || typeof database !== "object" || Array.isArray(database)) {
-        database = {};
-    }
-} catch (error) {
-    database = {};
+function money(amount) {
+    return "৳ " + Number(amount || 0).toLocaleString("en-BD");
 }
 
-// Get today's data
 function getTodayData() {
     const today = getToday();
 
@@ -47,24 +49,203 @@ function getTodayData() {
     return database[today];
 }
 
-// Save database
-function saveDatabase() {
-    localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(database)
-    );
+// =====================================
+// AUTHENTICATION UI
+// =====================================
+
+function showApp(loggedIn) {
+    const sections = document.querySelectorAll("main > section");
+
+    sections.forEach(section => {
+        if (section.id !== "authSection") {
+            section.style.display = loggedIn ? "" : "none";
+        }
+    });
+
+    document.getElementById("loginBtn").style.display =
+        loggedIn ? "none" : "";
+
+    document.getElementById("signupBtn").style.display =
+        loggedIn ? "none" : "";
+
+    document.getElementById("googleBtn").style.display =
+        loggedIn ? "none" : "";
+
+    document.getElementById("logoutBtn").style.display =
+        loggedIn ? "" : "none";
 }
 
-// Format money
-function money(amount) {
-    return "৳ " + Number(amount).toLocaleString("en-BD");
+function authMessage(message) {
+    document.getElementById("authMessage").textContent = message;
+}
+
+// =====================================
+// SIGN UP
+// =====================================
+
+async function signUp() {
+    const email = document.getElementById("emailInput").value.trim();
+    const password = document.getElementById("passwordInput").value;
+
+    if (!email || !password) {
+        authMessage("Email ও Password লিখো।");
+        return;
+    }
+
+    if (password.length < 6) {
+        authMessage("Password কমপক্ষে ৬ অক্ষরের হতে হবে।");
+        return;
+    }
+
+    authMessage("Account তৈরি হচ্ছে...");
+
+    const { data, error } = await supabaseClient.auth.signUp({
+        email,
+        password
+    });
+
+    if (error) {
+        authMessage("Error: " + error.message);
+        return;
+    }
+
+    if (!data.session) {
+        authMessage("তোমার Email-এ Confirmation Link পাঠানো হয়েছে। Email Confirm করে Login করো।");
+    } else {
+        authMessage("Account তৈরি হয়েছে!");
+    }
+}
+
+// =====================================
+// LOGIN
+// =====================================
+
+async function login() {
+    const email = document.getElementById("emailInput").value.trim();
+    const password = document.getElementById("passwordInput").value;
+
+    if (!email || !password) {
+        authMessage("Email ও Password লিখো।");
+        return;
+    }
+
+    authMessage("Login হচ্ছে...");
+
+    const { error } = await supabaseClient.auth.signInWithPassword({
+        email,
+        password
+    });
+
+    if (error) {
+        authMessage("Login Error: " + error.message);
+    }
+}
+
+// =====================================
+// GOOGLE LOGIN
+// =====================================
+
+async function googleLogin() {
+    authMessage("Google Login চালু হচ্ছে...");
+
+    const { error } = await supabaseClient.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+            redirectTo: window.location.origin + window.location.pathname
+        }
+    });
+
+    if (error) {
+        authMessage("Google Login Error: " + error.message);
+    }
+}
+
+// =====================================
+// LOGOUT
+// =====================================
+
+async function logout() {
+    const { error } = await supabaseClient.auth.signOut();
+
+    if (error) {
+        authMessage("Logout Error: " + error.message);
+    }
+}
+
+// =====================================
+// LOAD CLOUD DATA
+// =====================================
+
+async function loadCloudData() {
+    if (!currentUser) return;
+
+    authMessage("Cloud থেকে হিসাব Load হচ্ছে...");
+
+    const { data, error } = await supabaseClient
+        .from("daily_records")
+        .select("record_date, income, expenses")
+        .eq("user_id", currentUser.id);
+
+    if (error) {
+        authMessage("Data Load Error: " + error.message);
+        return;
+    }
+
+    database = {};
+
+    data.forEach(row => {
+        database[row.record_date] = {
+            income: Number(row.income || 0),
+            expenses: Array.isArray(row.expenses) ? row.expenses : []
+        };
+    });
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(database));
+
+    showApp(true);
+    updateDashboard();
+
+    authMessage("Login সফল! Cloud Sync চালু আছে।");
+}
+
+// =====================================
+// SAVE ONE DAY TO CLOUD
+// =====================================
+
+async function saveDay(date) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(database));
+
+    if (!currentUser) return;
+
+    const day = database[date];
+
+    const record = {
+        user_id: currentUser.id,
+        record_date: date,
+        income: Number(day.income || 0),
+        expenses: day.expenses || [],
+        updated_at: new Date().toISOString()
+    };
+
+    const { error } = await supabaseClient
+        .from("daily_records")
+        .upsert(record, {
+            onConflict: "user_id,record_date"
+        });
+
+    if (error) {
+        authMessage("Cloud Save Error: " + error.message);
+        alert("Cloud-এ Save হয়নি। Internet ও Login পরীক্ষা করো।");
+    } else {
+        authMessage("Cloud Sync সফল হয়েছে।");
+    }
 }
 
 // =====================================
 // ADD INCOME - ONCE PER DAY
 // =====================================
 
-function addIncome() {
+async function addIncome() {
     const input = document.getElementById("incomeInput");
     const amount = Number(input.value);
 
@@ -78,24 +259,21 @@ function addIncome() {
     }
 
     const today = getTodayData();
-
-    // One total income amount per day
     today.income = amount;
-
-    saveDatabase();
-
-    input.value = "";
 
     updateDashboard();
 
-    alert("আজকের আয় সফলভাবে সংরক্ষণ হয়েছে!");
+    await saveDay(getToday());
+
+    input.value = "";
+    alert("আজকের আয় সংরক্ষণ হয়েছে!");
 }
 
 // =====================================
 // ADD EXPENSE
 // =====================================
 
-function addExpense() {
+async function addExpense() {
     const nameInput = document.getElementById("expenseName");
     const amountInput = document.getElementById("expenseAmount");
 
@@ -116,30 +294,26 @@ function addExpense() {
 
     today.expenses.push({
         id: Date.now() + Math.random(),
-        name: name,
-        amount: amount
+        name,
+        amount
     });
 
-    saveDatabase();
+    updateDashboard();
+
+    await saveDay(getToday());
 
     nameInput.value = "";
     amountInput.value = "";
-
-    updateDashboard();
 }
 
 // =====================================
 // DELETE EXPENSE
 // =====================================
 
-function deleteExpense(id) {
+async function deleteExpense(id) {
     const today = getTodayData();
 
-    const confirmDelete = confirm(
-        "তুমি কি এই খরচটি Delete করতে চাও?"
-    );
-
-    if (!confirmDelete) {
+    if (!confirm("তুমি কি এই খরচটি Delete করতে চাও?")) {
         return;
     }
 
@@ -147,19 +321,19 @@ function deleteExpense(id) {
         item => String(item.id) !== String(id)
     );
 
-    saveDatabase();
-
     updateDashboard();
+
+    await saveDay(getToday());
 }
 
 // =====================================
-// UPDATE DASHBOARD
+// DASHBOARD
 // =====================================
 
 function updateDashboard() {
     const today = getTodayData();
 
-    const totalIncome = Number(today.income) || 0;
+    const totalIncome = Number(today.income || 0);
 
     const totalExpense = today.expenses.reduce(
         (total, item) => total + Number(item.amount || 0),
@@ -180,30 +354,24 @@ function updateDashboard() {
     document.getElementById("balance").textContent =
         money(savings);
 
-    // Expense list
     const expenseList = document.getElementById("expenseList");
 
     expenseList.innerHTML = "";
 
     if (today.expenses.length === 0) {
-        expenseList.textContent =
-            "এখনো কোনো খরচ যোগ করা হয়নি।";
+        expenseList.textContent = "এখনো কোনো খরচ যোগ করা হয়নি।";
     } else {
         today.expenses.forEach(item => {
             const row = document.createElement("div");
-
             row.className = "expense-item";
 
             const details = document.createElement("span");
-
-            details.textContent =
-                item.name + " - " + money(item.amount);
+            details.textContent = item.name + " - " + money(item.amount);
 
             const deleteButton = document.createElement("button");
-
             deleteButton.textContent = "Delete";
 
-            deleteButton.addEventListener("click", function () {
+            deleteButton.addEventListener("click", () => {
                 deleteExpense(item.id);
             });
 
@@ -214,7 +382,6 @@ function updateDashboard() {
         });
     }
 
-    // Update reports and chart
     updateReports();
 }
 
@@ -226,7 +393,6 @@ function updateReports() {
     const today = getToday();
     const todayData = getTodayData();
 
-    // Daily report
     const dailyExpense = todayData.expenses.reduce(
         (total, item) => total + Number(item.amount || 0),
         0
@@ -240,7 +406,6 @@ function updateReports() {
         <p>আজকের সঞ্চয়: ${money(dailySavings)}</p>
     `;
 
-    // Monthly report
     const currentMonth = today.substring(0, 7);
 
     let monthlyIncome = 0;
@@ -248,38 +413,32 @@ function updateReports() {
 
     Object.keys(database).forEach(date => {
         if (date.startsWith(currentMonth)) {
-            const dayData = database[date];
+            const day = database[date];
 
-            monthlyIncome += Number(dayData.income || 0);
+            monthlyIncome += Number(day.income || 0);
 
-            monthlyExpense += (dayData.expenses || []).reduce(
+            monthlyExpense += (day.expenses || []).reduce(
                 (total, item) => total + Number(item.amount || 0),
                 0
             );
         }
     });
 
-    const monthlySavings = monthlyIncome - monthlyExpense;
-
     document.getElementById("monthlyReport").innerHTML = `
         <p>মাসিক আয়: ${money(monthlyIncome)}</p>
         <p>মাসিক খরচ: ${money(monthlyExpense)}</p>
-        <p>মাসিক সঞ্চয়: ${money(monthlySavings)}</p>
+        <p>মাসিক সঞ্চয়: ${money(monthlyIncome - monthlyExpense)}</p>
     `;
 
     updateMonthlyChart();
 }
 
 // =====================================
-// MONTHLY EXPENSE CHART
+// MONTHLY CHART
 // =====================================
 
 function updateMonthlyChart() {
-
-    // Do not crash if Chart.js is unavailable
-    if (typeof Chart === "undefined") {
-        return;
-    }
+    if (typeof Chart === "undefined") return;
 
     const currentDate = new Date();
     const currentMonth = getToday().substring(0, 7);
@@ -294,13 +453,9 @@ function updateMonthlyChart() {
     ).getDate();
 
     for (let day = 1; day <= daysInMonth; day++) {
+        const date = currentMonth + "-" + String(day).padStart(2, "0");
 
-        const date =
-            currentMonth + "-" + String(day).padStart(2, "0");
-
-        const dayData = database[date] || {
-            expenses: []
-        };
+        const dayData = database[date] || { expenses: [] };
 
         const total = (dayData.expenses || []).reduce(
             (sum, item) => sum + Number(item.amount || 0),
@@ -313,30 +468,22 @@ function updateMonthlyChart() {
 
     const canvas = document.getElementById("monthlyChart");
 
-    if (!canvas) {
-        return;
-    }
+    if (!canvas) return;
 
-    if (monthlyChart) {
-        monthlyChart.destroy();
-    }
+    if (monthlyChart) monthlyChart.destroy();
 
     monthlyChart = new Chart(canvas, {
         type: "bar",
-
         data: {
-            labels: labels,
-
+            labels,
             datasets: [{
                 label: "Daily Expenses (৳)",
                 data: expenses,
                 borderWidth: 1
             }]
         },
-
         options: {
             responsive: true,
-
             scales: {
                 y: {
                     beginAtZero: true
@@ -347,31 +494,14 @@ function updateMonthlyChart() {
 }
 
 // =====================================
-// BUTTON EVENTS
-// =====================================
-
-document.getElementById("incomeBtn")
-    .addEventListener("click", addIncome);
-
-document.getElementById("expenseBtn")
-    .addEventListener("click", addExpense);
-
-// =====================================
-// START APPLICATION
-// =====================================
-
-updateDashboard();
-
-// =====================================
 // PREVIOUS DAYS HISTORY
 // =====================================
 
 function showHistory() {
+    const selectedDate =
+        document.getElementById("historyDate").value;
 
-    const dateInput = document.getElementById("historyDate");
     const result = document.getElementById("historyResult");
-
-    const selectedDate = dateInput.value;
 
     if (!selectedDate) {
         alert("একটি তারিখ নির্বাচন করো!");
@@ -386,7 +516,6 @@ function showHistory() {
     }
 
     const income = Number(dayData.income || 0);
-
     const expenses = dayData.expenses || [];
 
     const totalExpense = expenses.reduce(
@@ -394,59 +523,30 @@ function showHistory() {
         0
     );
 
-    const savings = income - totalExpense;
-
-    result.innerHTML = "";
-
-    const heading = document.createElement("h3");
-    heading.textContent = "তারিখ: " + selectedDate;
-    result.appendChild(heading);
-
-    const incomeText = document.createElement("p");
-    incomeText.textContent = "আয়: " + money(income);
-    result.appendChild(incomeText);
-
-    const expenseText = document.createElement("p");
-    expenseText.textContent = "খরচ: " + money(totalExpense);
-    result.appendChild(expenseText);
-
-    const savingText = document.createElement("p");
-    savingText.textContent = "সঞ্চয়: " + money(savings);
-    result.appendChild(savingText);
-
-    const listHeading = document.createElement("h4");
-    listHeading.textContent = "খরচের তালিকা:";
-    result.appendChild(listHeading);
+    result.innerHTML = `
+        <h3>তারিখ: ${selectedDate}</h3>
+        <p>আয়: ${money(income)}</p>
+        <p>খরচ: ${money(totalExpense)}</p>
+        <p>সঞ্চয়: ${money(income - totalExpense)}</p>
+        <h4>খরচের তালিকা:</h4>
+    `;
 
     if (expenses.length === 0) {
-        const emptyText = document.createElement("p");
-        emptyText.textContent = "এই দিনে কোনো খরচ ছিল না।";
-        result.appendChild(emptyText);
+        result.innerHTML += "<p>এই দিনে কোনো খরচ ছিল না।</p>";
     } else {
         expenses.forEach(item => {
-            const expenseItem = document.createElement("p");
-
-            expenseItem.textContent =
-                item.name + " - " + money(item.amount);
-
-            result.appendChild(expenseItem);
+            const p = document.createElement("p");
+            p.textContent = item.name + " - " + money(item.amount);
+            result.appendChild(p);
         });
     }
 }
 
-// History Button
-document.getElementById("historyBtn")
-    .addEventListener("click", showHistory);
-
-// Default date: Today
-document.getElementById("historyDate").value = getToday();
-
 // =====================================
-// BACKUP SYSTEM
+// BACKUP
 // =====================================
 
 function downloadBackup() {
-
     const backupData = {
         appName: "My Daily Hisab",
         backupDate: new Date().toISOString(),
@@ -454,30 +554,19 @@ function downloadBackup() {
         data: database
     };
 
-    const jsonData = JSON.stringify(
-        backupData,
-        null,
-        4
-    );
-
     const blob = new Blob(
-        [jsonData],
+        [JSON.stringify(backupData, null, 4)],
         { type: "application/json" }
     );
 
     const url = URL.createObjectURL(blob);
-
     const link = document.createElement("a");
 
     link.href = url;
-
-    link.download =
-        "My-Daily-Hisab-Backup-" + getToday() + ".json";
+    link.download = "My-Daily-Hisab-Backup-" + getToday() + ".json";
 
     document.body.appendChild(link);
-
     link.click();
-
     link.remove();
 
     URL.revokeObjectURL(url);
@@ -486,17 +575,13 @@ function downloadBackup() {
         "Backup সফলভাবে Download হয়েছে!";
 }
 
-
 // =====================================
-// RESTORE SYSTEM
+// RESTORE
 // =====================================
 
-function restoreBackup() {
-
+async function restoreBackup() {
     const fileInput = document.getElementById("restoreFile");
-
     const message = document.getElementById("backupMessage");
-
     const file = fileInput.files[0];
 
     if (!file) {
@@ -506,10 +591,8 @@ function restoreBackup() {
 
     const reader = new FileReader();
 
-    reader.onload = function(event) {
-
+    reader.onload = async function(event) {
         try {
-
             const backup = JSON.parse(event.target.result);
 
             if (
@@ -519,61 +602,48 @@ function restoreBackup() {
                 typeof backup.data !== "object" ||
                 Array.isArray(backup.data)
             ) {
-                throw new Error("Invalid backup file");
+                throw new Error("Invalid backup");
             }
 
             for (const [date, day] of Object.entries(backup.data)) {
-
                 if (
                     !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
                     !day ||
-                    typeof day !== "object" ||
                     !Number.isFinite(Number(day.income)) ||
                     Number(day.income) < 0 ||
                     !Array.isArray(day.expenses)
                 ) {
-                    throw new Error("Invalid backup data");
+                    throw new Error("Invalid data");
                 }
 
                 for (const item of day.expenses) {
-
                     if (
                         !item ||
                         typeof item.name !== "string" ||
                         !Number.isFinite(Number(item.amount)) ||
                         Number(item.amount) <= 0
                     ) {
-                        throw new Error("Invalid expense data");
+                        throw new Error("Invalid expense");
                     }
                 }
             }
 
-            const confirmRestore = confirm(
-                "Restore করলে বর্তমান হিসাব Backup ফাইলের তথ্য দিয়ে Replace হবে। আগে বর্তমান হিসাবের Backup রেখেছো তো?"
-            );
-
-            if (!confirmRestore) {
+            if (!confirm("বর্তমান হিসাব Backup-এর তথ্য দিয়ে Replace হবে। চালিয়ে যাবে?")) {
                 return;
             }
 
             database = backup.data;
 
-            saveDatabase();
+            for (const date of Object.keys(database)) {
+                await saveDay(date);
+            }
 
             updateDashboard();
 
             fileInput.value = "";
-
-            message.textContent =
-                "Backup সফলভাবে Restore হয়েছে!";
-
-            alert("তোমার সব হিসাব Restore হয়েছে!");
-
+            message.textContent = "Backup সফলভাবে Restore হয়েছে!";
         } catch (error) {
-
-            message.textContent =
-                "Backup file সঠিক নয়!";
-
+            message.textContent = "Backup file সঠিক নয়!";
             alert("এই Backup file Restore করা যাচ্ছে না।");
         }
     };
@@ -581,13 +651,81 @@ function restoreBackup() {
     reader.readAsText(file);
 }
 
+// =====================================
+// BUTTON EVENTS
+// =====================================
 
-// =====================================
-// BACKUP BUTTON EVENTS
-// =====================================
+document.getElementById("signupBtn")
+    .addEventListener("click", signUp);
+
+document.getElementById("loginBtn")
+    .addEventListener("click", login);
+
+document.getElementById("googleBtn")
+    .addEventListener("click", googleLogin);
+
+document.getElementById("logoutBtn")
+    .addEventListener("click", logout);
+
+document.getElementById("incomeBtn")
+    .addEventListener("click", addIncome);
+
+document.getElementById("expenseBtn")
+    .addEventListener("click", addExpense);
+
+document.getElementById("historyBtn")
+    .addEventListener("click", showHistory);
 
 document.getElementById("backupBtn")
     .addEventListener("click", downloadBackup);
 
 document.getElementById("restoreBtn")
     .addEventListener("click", restoreBackup);
+
+// =====================================
+// AUTH SESSION CHECK
+// =====================================
+
+async function checkLogin() {
+    const { data, error } = await supabaseClient.auth.getSession();
+
+    if (error) {
+        authMessage("Session Error: " + error.message);
+        showApp(false);
+        return;
+    }
+
+    if (data.session) {
+        currentUser = data.session.user;
+        await loadCloudData();
+    } else {
+        currentUser = null;
+        database = {};
+        showApp(false);
+        authMessage("প্রথমে Login করো।");
+    }
+}
+
+supabaseClient.auth.onAuthStateChange((event, session) => {
+    setTimeout(async () => {
+        if (session) {
+            currentUser = session.user;
+            await loadCloudData();
+        } else {
+            currentUser = null;
+            database = {};
+            showApp(false);
+            authMessage("তুমি Logout করেছো।");
+        }
+    }, 0);
+});
+
+// =====================================
+// START APPLICATION
+// =====================================
+
+document.getElementById("historyDate").value = getToday();
+
+showApp(false);
+checkLogin();
+window.logout = logout;
